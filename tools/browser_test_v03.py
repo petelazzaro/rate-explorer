@@ -217,6 +217,9 @@ def main():
             pg.screenshot(path=os.path.join(out, "11_payer_page.png"), full_page=False)
             # Regions in the left panel: pick two, scope = their states; pick one again to drop it; then back to All US
             pg.goto(base + "#/dashboard"); pg.wait_for_timeout(300)
+            closed = pg.evaluate("[...document.querySelectorAll('#filters details.fsec')].filter((d) => d.open).length")
+            check("filters panel: every section starts collapsed", closed == 0, str(closed))
+            pg.evaluate("document.querySelector('details[data-sec=\"reg\"]').open = true")
             pg.click('button[data-reg="Northeast"]'); pg.click('button[data-reg="West"]'); pg.wait_for_timeout(300)
             rg = pg.evaluate("""() => ({ label: scopeLabel(), n: F.st ? F.st.size : 0, want: ["Northeast", "West"].reduce((a, r) => a + L.regions[r].filter((c) => D.stIdx.has(c)).length, 0),
                 pressed: [...document.querySelectorAll('button[data-reg][aria-pressed="true"]')].map((b) => b.dataset.reg), hash: location.hash })""")
@@ -224,6 +227,7 @@ def main():
             check("regions: two picked = their states", rg["n"] == rg["want"] and rg["label"] == "Northeast + West" and rg["pressed"] == ["Northeast", "West"], str(rg))
             pg.reload(); pg.wait_for_timeout(800)
             check("regions: survive a refresh (URL)", pg.evaluate("scopeLabel()") == "Northeast + West", pg.evaluate("scopeLabel()"))
+            pg.evaluate("document.querySelector('details[data-sec=\"reg\"]').open = true")
             pg.click('button[data-reg="Northeast"]'); pg.wait_for_timeout(200)
             check("regions: picking one again drops it", pg.evaluate("scopeLabel()") == "West", pg.evaluate("scopeLabel()"))
             pg.click('button[data-reg="West"]'); pg.wait_for_timeout(200)

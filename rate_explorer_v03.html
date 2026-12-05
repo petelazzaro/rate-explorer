@@ -1375,17 +1375,17 @@ function buildFilters() {
   $("#filters").innerHTML = `
   <div class="fhead"><h2>Filters</h2><button class="btn sm" id="freset">Reset all</button><button class="btn sm gold" id="fclose">Done</button></div>
   <div class="hint" style="margin-bottom:6px">Scope, level, statistic and payer set are in the top bar. Everything here applies to every page.</div>
-  <details class="fsec" data-sec="reg" open><summary>Regions${tipBtn("fregions")}<span class="cnt"></span></summary><div class="fbody"><div class="chips">
+  <details class="fsec" data-sec="reg"><summary>Regions${tipBtn("fregions")}<span class="cnt"></span></summary><div class="fbody"><div class="chips">
     ${L.regionOrder.map((r) => `<button class="chip" data-reg="${esc(r)}" title="${esc(L.regions[r].map((c) => L.stName[c] || c).join(", "))}">${esc(r)}</button>`).join("")}</div>
     <div class="hint">Pick one or more; the scope becomes those regions’ states. None picked = All US.</div></div></details>
   ${listSection("st", "States (scope)", D.states.map((s) => ({ v: s.c, label: s.name, sub: s.c })), { search: true })}
-  ${chipSection("ln", "Political leaning (2024)", ["Red", "Blue", "Purple"].map((x) => ({ v: x, label: x, title: x === "Red" ? "R +5 or more" : x === "Blue" ? "D +5 or more" : "Margin under 5 points" })), true)}
-  ${listSection("p", "Payers", payers, { search: true, groups: true, open: true })}
+  ${chipSection("ln", "Political leaning (2024)", ["Red", "Blue", "Purple"].map((x) => ({ v: x, label: x, title: x === "Red" ? "R +5 or more" : x === "Blue" ? "D +5 or more" : "Margin under 5 points" })), false)}
+  ${listSection("p", "Payers", payers, { search: true, groups: true })}
   ${chipSection("c", "Levels of care (grids)", allValues("c").map((c) => ({ v: c, label: L.short[c], title: L.long[c] })), false)}
   ${listSection("net", "Networks", nets, { search: true })}
   ${chipSection("neg", "Negotiation type", D.dict.neg.map((n) => ({ v: n, label: n })), false)}
   ${chipSection("mo", "Network month", L.months.map((m) => ({ v: m, label: m.slice(0, 4) + "-" + m.slice(4) })), false, "fmonth")}
-  <details class="fsec" open><summary>Rate rules${tipBtn("rules")}</summary><div class="fbody">
+  <details class="fsec"><summary>Rate rules${tipBtn("rules")}</summary><div class="fbody">
     <div class="frow"><span>Cap</span><input type="range" id="capR" min="500" max="5000" step="50" aria-label="Rate cap"><input type="number" id="capN" min="100" step="50" aria-label="Rate cap dollars"></div>
     <div class="hint">Rows above the cap ($/day) are dropped before averaging (case / episode rates).</div>
     <div class="frow" style="margin-top:8px"><span>Floor</span><select id="flM" aria-label="Floor rule">
@@ -1396,8 +1396,8 @@ function buildFilters() {
       <option value="fam">Workbook v03: one contract counted once</option><option value="wb">Workbook v02: every payer name</option></select></div>
     <div class="hint">The default (Workbook v03) counts these together: ${fam}. Blue Card is used only where the facility has no local Blue plan rate. Workbook v02 counts every payer name separately, as the earlier workbook did.</div>
   </div></details>
-  <details class="fsec" open><summary>Exclusions${tipBtn("excl")}</summary><div class="fbody">${ex}</div></details>
-  <details class="fsec" open><summary>Minimum n${tipBtn("minn")}</summary><div class="fbody">
+  <details class="fsec"><summary>Exclusions${tipBtn("excl")}</summary><div class="fbody">${ex}</div></details>
+  <details class="fsec"><summary>Minimum n${tipBtn("minn")}</summary><div class="fbody">
     <div class="frow"><span>Hide state figures with n below</span><input type="number" id="minN" min="1" max="999" step="1" aria-label="Minimum n"></div>
     <div class="hint">Thin panels are flagged anyway: n &lt; ${D.defaults.thinState} for state figures, n &lt; ${D.defaults.thinPayer} for payer cells.</div>
   </div></details>`;
