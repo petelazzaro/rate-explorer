@@ -216,6 +216,15 @@ def main():
             check("payer page opens", "#/payer/" in pg.url, pg.url)
             pg.screenshot(path=os.path.join(out, "11_payer_page.png"), full_page=False)
             pg.goto(base + "#/provider"); pg.wait_for_selector("#tProvs tbody tr")
+            t3 = pg.evaluate("""() => { const r = scopeFacs(G.lv).sort((a, b) => b.v - a.v)[0]; const pv = new Map();
+                r.parts.forEach((f) => f.pay.forEach((c, u) => pv.set(u, (pv.get(u) || []).concat(c.v))));
+                const want = [...pv].map(([u, a]) => [unit(u).short, avg(a)]).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n, v]) => n + " " + money(v)).join("; ");
+                const heads = [...document.querySelectorAll("#tProvs thead th")].map((th) => th.dataset.k);
+                const cell = document.querySelectorAll("#tProvs tbody tr")[0].children[heads.indexOf("top3")].innerText.replace(/\s*·\s*/g, "; ");
+                return { want, cell, after: heads[heads.indexOf("top3") - 1] }; }""")
+            rep["top3"] = t3
+            check("providers: Top 3 payers column after Payers", t3["after"] == "np", str(t3))
+            check("providers: Top 3 payers match the engine", t3["cell"].strip() == t3["want"], str(t3))
             pg.locator("#tProvs tbody tr").first.click(); pg.wait_for_selector("#tOrg tbody tr")
             check("provider page opens", "#/provider/" in pg.url, pg.url)
             pg.screenshot(path=os.path.join(out, "12_provider_page.png"), full_page=False)
@@ -281,6 +290,14 @@ def main():
             mp.goto(base + "#/dashboard"); unlock(mp, True); mp.wait_for_function("window.__re && window.__re.readyMs > 0", timeout=30000)
             mp.wait_for_selector("#mapHost svg path.st", timeout=30000); mp.wait_for_timeout(300)
             mp.screenshot(path=os.path.join(out, "20_mobile_dashboard.png"), full_page=True)
+            fold = lambda: mp.evaluate("({ h: document.querySelector('#top').offsetHeight, folded: document.body.classList.contains('folded'), sum: document.querySelector('#foldSum').textContent })")
+            f0 = fold(); rep["mobile_fold"] = f0
+            check("mobile: controls start folded (+) with a summary line", f0["folded"] and f0["h"] < 260 and "All US" in f0["sum"], str(f0))
+            mp.click("#foldBtn"); mp.wait_for_timeout(200); f1 = fold()
+            check("mobile: + opens the controls", not f1["folded"] and mp.locator("#lvSel").is_visible(), str(f1))
+            mp.screenshot(path=os.path.join(out, "20b_mobile_controls_open.png"), full_page=False)
+            mp.click("#foldBtn"); mp.wait_for_timeout(200)
+            check("mobile: - folds them again", fold()["folded"])
             sw = mp.evaluate("document.documentElement.scrollWidth")
             check("mobile: no sideways scroll", sw <= 392, str(sw))
             mp.goto(base + "#/state/TX"); mp.wait_for_timeout(600)

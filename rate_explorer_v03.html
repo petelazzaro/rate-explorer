@@ -66,6 +66,7 @@ select.sel{padding:5px 8px;border-radius:9px;border:1px solid var(--line2);backg
 .tab:hover{color:var(--ink);text-decoration:none}
 .tab[aria-current="page"]{color:var(--ink);background:var(--glass2);border-color:var(--line);box-shadow:inset 0 2px 0 var(--gold)}
 
+.nowrap{white-space:nowrap}
 /* layout */
 main{padding:14px 12px 40px;min-width:0}
 #filters{position:fixed;inset:0 auto 0 0;width:min(92vw,340px);z-index:50;overflow-y:auto;padding:14px;transform:translateX(-105%);transition:transform .2s ease;background:rgba(11,20,48,.97);border-right:1px solid var(--line)}
@@ -79,6 +80,16 @@ main{padding:14px 12px 40px;min-width:0}
   .stamp{display:block}
 }
 @media(min-width:760px){.gsearch{order:2}#fopen{order:3}}
+/* +/- fold for the controls (and the left panel on wide screens) */
+.fold{display:flex;align-items:center;gap:8px;padding:0 14px 6px;font-size:12.5px;color:var(--muted);min-width:0}
+.fold button{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--line2);border-radius:999px;padding:3px 11px 3px 4px;color:var(--ink);cursor:pointer;font-size:12.5px;max-width:100%;min-width:0}
+.fold button:hover{border-color:var(--gold)}
+.fold .pm{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(224,195,90,.18);color:var(--gold);font-weight:700;font-size:15px;line-height:1;flex:none}
+.fold .sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+body:not(.folded) .fold .sum{display:none}
+body.folded .ctl{display:none}
+@media(min-width:1100px){body.folded .layout{grid-template-columns:minmax(0,1fr)}body.folded #filters{display:none}}
+@media(max-width:759px){.bar{gap:8px;padding:8px 12px 6px}.brand h1{font-size:18px}}
 
 /* filter panel */
 .fhead{display:flex;align-items:center;gap:8px;margin-bottom:6px}.fhead h2{font-size:19px;margin-right:auto}
@@ -291,6 +302,7 @@ h1 .tip,h2 .tip{vertical-align:4px}
     <button class="btn sm" id="resetBtn" type="button" data-hint="resetall">Reset</button>
     <button class="btn sm" id="lockBtn" type="button" title="Clear the unlocked data from this device and return to the password screen">Lock / forget this device</button>
   </div>
+  <div class="fold"><button id="foldBtn" type="button" aria-controls="ctl filters" aria-expanded="true"><span class="pm" aria-hidden="true">−</span><span class="ft">Hide controls</span><span class="sum" id="foldSum"></span></button></div>
   <div class="ctl" id="ctl"></div>
   <nav class="tabs" id="tabs" aria-label="Pages"></nav>
 </header>
@@ -604,6 +616,7 @@ const TIPS = {
   statepage: '<b>State detail</b> — everything for this one state under the current filters. The tiles are medians of the facility All Payers figures; the tables below break them down by level, payer and provider.',
   payers_idx: '<b>Payers</b> — every payer with rates at the chosen level in scope. Each payer\u2019s statistics are taken across its facility figures (its own rate at each facility), pooled over the states in scope. Contracts filed under several names count once.',
   payerpage: '<b>Payer page</b> — this payer\u2019s rates in scope: how they compare with the All Payers figure state by state, its median by state and level, and the networks its rates come from.',
+  h_top3: '<b>Top 3 payers</b> — the three payers (contracts counted once) with the highest rate at this facility for the chosen level, highest first. Each payer\u2019s rate is the average of its rate rows here.<br><span style="color:var(--muted)">Click to sort (by name).</span>',
   provs_idx: '<b>Providers</b> — every facility listing with a figure at the chosen level in scope, its All Payers figure, how many payers stand behind it, and where it sits among the facilities in its state.',
   provpage: '<b>Provider page</b> — the same organisation in every state where it appears (listings joined by a shared EIN or the same name): its min / median / max payer rates by state and level of care, each listing against its state\u2019s spread, and the payer rows behind every figure.',
   search: '<b>Search</b> — find a state, Census region or division, payer, network, provider, EIN or NPI. Pick a result to open it; a region or network sets the scope or filter and opens the dashboard.',
@@ -1444,6 +1457,35 @@ function resetAll() {
   toast("Everything reset to the defaults.", 2500);
 }
 function drawer(open) { $("#filters").classList.toggle("open", open); $("#scrim").classList.toggle("on", open); }
+/* +/- fold: hides the top-bar controls, and on wide screens the left filter panel; remembered on this device
+   (a layout preference only, never data) */
+const FOLD_KEY = "rate-explorer-fold";
+function setToph() { document.documentElement.style.setProperty("--toph", $("#top").offsetHeight + "px"); }
+function setFold(on, save) {
+  document.body.classList.toggle("folded", on);
+  const b = $("#foldBtn");
+  b.setAttribute("aria-expanded", String(!on));
+  b.querySelector(".pm").textContent = on ? "+" : "−";
+  b.querySelector(".ft").textContent = on ? "" : "Hide controls";
+  b.title = on ? "Show the controls" + (innerWidth >= 1100 ? " and the filter panel" : "") : "Hide the controls" + (innerWidth >= 1100 ? " and the filter panel" : "");
+  if (save) try { localStorage.setItem(FOLD_KEY, on ? "1" : "0"); } catch {}
+  setToph();
+}
+function initFold() {
+  let saved = null; try { saved = localStorage.getItem(FOLD_KEY); } catch {}
+  setFold(saved == null ? innerWidth < 760 : saved === "1", false);
+  $("#foldBtn").onclick = () => setFold(!document.body.classList.contains("folded"), true);
+  window.addEventListener("resize", setToph);
+}
+function foldSummary() {
+  const pp = payerPreset();
+  const pay = pp === "all" ? "All payers" : pp === "key" ? "Key payers" : pp === "national" ? "National payers" : `${F.p.size} payers`;
+  const lv = G.lv === "IP" ? "Inpatient avg" : (L.short[G.lv] || G.lv);
+  const st = (STATS.find(([v]) => v === G.stat) || [, G.stat])[1];
+  const ln = F.ln ? " · " + [...F.ln].join("/") : "";
+  const n = activeFilters().length;
+  return `${scopeLabel()}${ln} · ${lv} · ${st} · ${pay}${n ? ` · ${n} filter${n === 1 ? "" : "s"}` : ""}`;
+}
 
 /* ------------------------------------------------------------------ top bar controls ---- */
 function payerPreset() {
@@ -1501,7 +1543,8 @@ function renderControls() {
     else if (t.id === "lvSel") { G.lv = t.value; onGlobal(); }
     else if (t.id === "statSel") { G.stat = t.value; onGlobal(); }
   };
-  const top = $("#top"); document.documentElement.style.setProperty("--toph", top.offsetHeight + "px");
+  $("#foldSum").textContent = foldSummary();
+  setToph();
 }
 
 /* ------------------------------------------------------------------ "what's filtered" bar + footer ---- */
@@ -2205,7 +2248,11 @@ VIEWS.provider = {
     if (arg == null || !D.fac.name[+arg]) {
       const rows = scopeFacs(lv).map((r) => {
         const S = lv === "IP" ? null : R.state.get(r.st * D.nC + D.codeIdx.get(lv));
-        return { ...r, pct: S ? pctRank(S.sorted, r.v) : null };
+        // each payer's figure at this facility (averaged over the levels when Inpatient avg), highest first
+        const pv = new Map();
+        r.parts.forEach((f) => f.pay.forEach((c, u) => { const a = pv.get(u) || []; a.push(c.v); pv.set(u, a); }));
+        const top = [...pv].map(([u, a]) => ({ u, v: avg(a) })).sort((a, b) => b.v - a.v).slice(0, 3);
+        return { ...r, pct: S ? pctRank(S.sorted, r.v) : null, top };
       });
       host.innerHTML = `${crumb("Providers")}<div class="vhead"><div><h1>Providers · ${esc(scopeLabel())}${tipBtn("provs_idx")}</h1><p>Every facility listing with a ${esc(lvLong(lv))} figure in scope. Percentile = where the facility sits among facilities in its state. Click a row for the provider page; use the Screener for multi-condition searches.</p></div></div><div id="tProvs"></div>`;
       Table($("#tProvs"), {
@@ -2215,6 +2262,9 @@ VIEWS.provider = {
           { k: "st", label: "State", type: "text", get: (r) => D.states[r.st].c },
           { k: "v", label: lvLabel(lv), sub: "All Payers", type: "money", get: (r) => r.v },
           { k: "np", label: "Payers", hint: "h_np", type: "int", get: (r) => r.units.size },
+          { k: "top3", label: "Top 3 payers", sub: "highest rates", hint: "h_top3", type: "text",
+            get: (r) => r.top.map((t) => `${unit(t.u).short} ${money(t.v)}`).join("; "),
+            html: (r) => r.top.map((t) => `<span class="nowrap" title="${esc(unit(t.u).full || unit(t.u).short)}">${esc(unit(t.u).short)} <span class="m">${money(t.v)}</span></span>`).join('<span class="faint"> · </span>') },
           { k: "pct", label: "Percentile in state", hint: "h_pct", type: "int", get: (r) => (r.pct == null ? null : Math.round(r.pct)) },
           { k: "ein", label: "EIN", type: "text", get: (r) => einList(r.fi).join(", ") },
         ],
@@ -2537,7 +2587,7 @@ async function boot() {
   DEF = Engine.defaults(D);
   F = Engine.defaults(D);
   $("#stamp").innerHTML = `Data ${esc(D.version)} · built ${esc(D.built)}<br>${nfmt(D.N)} rows · ${D.states.length} states${REMEMBERED ? " · remembered here" : ""}`;
-  buildTabs(); buildFilters();
+  buildTabs(); buildFilters(); initFold();
   $("#resetBtn").onclick = resetAll;
   searchBox($("#gq"), $("#gres"), { closeOnBlur: true });
   $("#fopen").onclick = () => drawer(true);
