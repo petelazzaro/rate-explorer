@@ -1,0 +1,32 @@
+# Source data and anything unencrypted never enters the repo.
+*.csv
+# public reference data (Census, FEC, KFF) is fine to track; it holds no rates
+!state_facts.csv
+!state_facts_sources.csv
+*.xlsx
+*.xlsm
+*.xls
+*.gz
+data_*.json
+*.json.gz
+# build outputs: Summary values, reconciliation, verification tables, JS check copies
+build_out/
+# screenshots show rate figures
+screens/
+# secrets
+.env
+*.password
+password*
+*.key
+# tooling
+__pycache__/
+*.pyc
+node_modules/
+.claude/settings.local.json
+# older page versions and their tests load unencrypted data: local only
+rate_explorer_v01.html
+rate_explorer_v02.html
+tools/browser_test.py
+tools/browser_test_v02.py
+# local tool settings
+.claude/

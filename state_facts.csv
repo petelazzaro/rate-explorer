@@ -1,0 +1,52 @@
+state,state_name,fips,census_region,census_division,pres2024_margin,pres2024_margin_label,political_leaning,medicaid_expansion,medicaid_expansion_date
+AL,Alabama,01,South,East South Central,+30.5,R +30.5,Red,Not adopted,
+AK,Alaska,02,West,Pacific,+13.1,R +13.1,Red,Adopted,9/1/2015
+AZ,Arizona,04,West,Mountain,+5.5,R +5.5,Red,Adopted,1/1/2014
+AR,Arkansas,05,South,West South Central,+30.6,R +30.6,Red,Adopted,1/1/2014
+CA,California,06,West,Pacific,-20.1,D +20.1,Blue,Adopted,1/1/2014
+CO,Colorado,08,West,Mountain,-11.0,D +11.0,Blue,Adopted,1/1/2014
+CT,Connecticut,09,Northeast,New England,-14.5,D +14.5,Blue,Adopted,1/1/2014
+DE,Delaware,10,South,South Atlantic,-14.7,D +14.7,Blue,Adopted,1/1/2014
+DC,District of Columbia,11,South,South Atlantic,-83.8,D +83.8,Blue,Adopted,1/1/2014
+FL,Florida,12,South,South Atlantic,+13.1,R +13.1,Red,Not adopted,
+GA,Georgia,13,South,South Atlantic,+2.2,R +2.2,Purple,Not adopted,
+HI,Hawaii,15,West,Pacific,-23.1,D +23.1,Blue,Adopted,1/1/2014
+ID,Idaho,16,West,Mountain,+36.5,R +36.5,Red,Adopted,1/1/2020
+IL,Illinois,17,Midwest,East North Central,-10.9,D +10.9,Blue,Adopted,1/1/2014
+IN,Indiana,18,Midwest,East North Central,+19.0,R +19.0,Red,Adopted,2/1/2015
+IA,Iowa,19,Midwest,West North Central,+13.2,R +13.2,Red,Adopted,1/1/2014
+KS,Kansas,20,Midwest,West North Central,+16.1,R +16.1,Red,Not adopted,
+KY,Kentucky,21,South,East South Central,+30.5,R +30.5,Red,Adopted,1/1/2014
+LA,Louisiana,22,South,West South Central,+22.0,R +22.0,Red,Adopted,7/1/2016
+ME,Maine,23,Northeast,New England,-6.9,D +6.9,Blue,Adopted,1/10/2019
+MD,Maryland,24,South,South Atlantic,-28.5,D +28.5,Blue,Adopted,1/1/2014
+MA,Massachusetts,25,Northeast,New England,-25.2,D +25.2,Blue,Adopted,1/1/2014
+MI,Michigan,26,Midwest,East North Central,+1.4,R +1.4,Purple,Adopted,4/1/2014
+MN,Minnesota,27,Midwest,West North Central,-4.2,D +4.2,Purple,Adopted,1/1/2014
+MS,Mississippi,28,South,East South Central,+22.9,R +22.9,Red,Not adopted,
+MO,Missouri,29,Midwest,West North Central,+18.4,R +18.4,Red,Adopted,10/1/2021
+MT,Montana,30,West,Mountain,+19.9,R +19.9,Red,Adopted,1/1/2016
+NE,Nebraska,31,Midwest,West North Central,+20.5,R +20.5,Red,Adopted,10/1/2020
+NV,Nevada,32,West,Mountain,+3.1,R +3.1,Purple,Adopted,1/1/2014
+NH,New Hampshire,33,Northeast,New England,-2.8,D +2.8,Purple,Adopted,8/15/2014
+NJ,New Jersey,34,Northeast,Middle Atlantic,-5.9,D +5.9,Blue,Adopted,1/1/2014
+NM,New Mexico,35,West,Mountain,-6.0,D +6.0,Blue,Adopted,1/1/2014
+NY,New York,36,Northeast,Middle Atlantic,-12.6,D +12.6,Blue,Adopted,1/1/2014
+NC,North Carolina,37,South,South Atlantic,+3.2,R +3.2,Purple,Adopted,12/1/2023
+ND,North Dakota,38,Midwest,West North Central,+36.4,R +36.4,Red,Adopted,1/1/2014
+OH,Ohio,39,Midwest,East North Central,+11.2,R +11.2,Red,Adopted,1/1/2014
+OK,Oklahoma,40,South,West South Central,+34.3,R +34.3,Red,Adopted,7/1/2021
+OR,Oregon,41,West,Pacific,-14.3,D +14.3,Blue,Adopted,1/1/2014
+PA,Pennsylvania,42,Northeast,Middle Atlantic,+1.7,R +1.7,Purple,Adopted,1/1/2015
+RI,Rhode Island,44,Northeast,New England,-13.8,D +13.8,Blue,Adopted,1/1/2014
+SC,South Carolina,45,South,South Atlantic,+17.9,R +17.9,Red,Not adopted,
+SD,South Dakota,46,Midwest,West North Central,+29.2,R +29.2,Red,Adopted,7/1/2023
+TN,Tennessee,47,South,East South Central,+29.7,R +29.7,Red,Not adopted,
+TX,Texas,48,South,West South Central,+13.7,R +13.7,Red,Not adopted,
+UT,Utah,49,West,Mountain,+21.6,R +21.6,Red,Adopted,1/1/2020
+VT,Vermont,50,Northeast,New England,-31.5,D +31.5,Blue,Adopted,1/1/2014
+VA,Virginia,51,South,South Atlantic,-5.8,D +5.8,Blue,Adopted,1/1/2019
+WA,Washington,53,West,Pacific,-18.2,D +18.2,Blue,Adopted,1/1/2014
+WV,West Virginia,54,South,South Atlantic,+41.9,R +41.9,Red,Adopted,1/1/2014
+WI,Wisconsin,55,Midwest,East North Central,+0.9,R +0.9,Purple,Not adopted,
+WY,Wyoming,56,West,Mountain,+45.8,R +45.8,Red,Not adopted,
