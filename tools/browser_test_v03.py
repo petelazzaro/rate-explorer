@@ -5,7 +5,7 @@ CSV export, URL round trip, offline reload through the service worker, and scree
     RATE_EXPLORER_PASSWORD=... python tools/browser_test_v03.py   -> screens/v03/*.png and screens/v03/report.json
 
 The password of the current data_v03.enc comes from the RATE_EXPLORER_PASSWORD environment variable (never a file).
-Security checks first: wrong password rejected, unticked = asked again on reload with nothing stored, ticked =
+Security checks first: wrong password rejected, unticked = refresh stays unlocked (key in the tab session, no data stored), new tab asks, ticked =
 remembered, Lock clears it, the page never requests unencrypted data, and the service worker holds only the
 encrypted file.
 """
@@ -86,9 +86,17 @@ def main():
             unlock(sp, False); is_ready(sp)
             check("right password opens the explorer", "#/dashboard" in sp.url)
             check("unticked: nothing stored on the device", stored(sp) == 0, str(stored(sp)))
-            sp.reload()
+            sp.reload(); is_ready(sp)
+            check("unticked: refresh stays unlocked (same tab)", not sp.locator("#pw").count())
+            check("unticked: tab session holds a key only, no data", sp.evaluate("""() => { const v = sessionStorage.getItem("rate-explorer-session"); return !!v && v.length < 200 && Object.keys(sessionStorage).length === 1; }"""))
+            check("unticked: still nothing stored on the device", stored(sp) == 0, str(stored(sp)))
+            sp2 = sc.new_page(); sp2.goto(base)
+            sp2.wait_for_selector("#pw", state="visible", timeout=30000)
+            check("unticked: a new tab asks for the password", sp2.is_visible("#pw"))
+            sp2.close()
+            sp.click("#lockBtn")
             sp.wait_for_selector("#pw", state="visible", timeout=30000)
-            check("unticked: password asked again on the next visit", sp.is_visible("#pw"))
+            check("Lock in a tab session: password asked again", sp.is_visible("#pw") and sp.evaluate("sessionStorage.getItem('rate-explorer-session') === null"))
             unlock(sp, True); is_ready(sp)
             check("ticked: decrypted data remembered on this device", stored(sp) == 1, str(stored(sp)))
             sp.reload(); is_ready(sp)
@@ -229,6 +237,14 @@ def main():
             check("compare groups: Medicaid expansion", pg.locator("#tCmp thead th").count() >= 4 and "cmp.g=mcd" in pg.url)
             pg.click('#cmpForm button[data-g="reg"]'); pg.wait_for_timeout(300)
             check("compare groups: Census region (4 groups)", pg.locator("#tCmp thead th", has_text="Northeast").count() == 1)
+            # Reset: everything back to the defaults, on the page being viewed
+            pg.goto(base + "#/compare?cmp.t=group&cmp.g=reg&lv=0126&stat=p75&cm=lean&ln=Blue&st=CA~NY"); pg.wait_for_timeout(500)
+            pg.click("#resetBtn"); pg.wait_for_timeout(600)
+            state = pg.evaluate("() => ({ hash: location.hash, G: { ...G }, def: serializeF() === (() => { const s = F; F = Engine.defaults(D); const x = serializeF(); F = s; return x; })() })")
+            check("Reset: stays on the page, URL has no settings left", state["hash"] in ("#/compare", "#/compare?lv=1002&stat=med&cm=rate") or "?" not in state["hash"] or all(k not in state["hash"] for k in ("cmp.", "ln=", "st=", "0126", "p75", "lean")), state["hash"])
+            check("Reset: level, statistic and map coloring back to defaults", state["G"] == {"lv": "1002", "stat": "med", "cm": "rate"}, str(state["G"]))
+            check("Reset: every filter back to defaults", state["def"])
+            check("Reset: Compare back to States", pg.locator('#cmpForm button[data-t="state"][aria-pressed="true"]').count() == 1)
 
             # CSV export
             pg.goto(base + "#/rankings"); pg.wait_for_selector("#tRank tbody tr")

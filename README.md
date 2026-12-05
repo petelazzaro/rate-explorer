@@ -7,7 +7,8 @@ Published at https://petelazzaro.github.io/rate-explorer/ — password protected
 time (AES-256-GCM, key from the password with PBKDF2-HMAC-SHA256, 1,000,000 iterations, random salt and IV) and only
 `data_v03.enc` is published. The page asks for the password, derives the key in the browser (WebCrypto) and decrypts
 in memory. "Remember on this device" keeps the unlocked data in that browser's IndexedDB until **Lock / forget this
-device**; unticked, the password is asked on every visit. The service worker caches only the encrypted file.
+device**; unticked, it stays unlocked through refreshes while the tab is open (the derived key, never the data,
+is kept in that tab's sessionStorage, which the browser deletes when the tab closes) and asks again in a new tab. The service worker caches only the encrypted file.
 The password is never written to any file in this repo.
 
 ## Run it locally

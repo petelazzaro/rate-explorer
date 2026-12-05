@@ -278,7 +278,7 @@ h1 .tip,h2 .tip{vertical-align:4px}
     <label class="rem"><input type="checkbox" id="remember"> Remember on this device</label>
     <button class="btn gold" type="submit" id="unlockBtn">Unlock</button>
     <div id="pwerr" role="alert" aria-live="assertive"></div>
-    <p class="pwnote">The data is encrypted; the password unlocks it in this browser only. Unticked, the password is asked on every visit. Ticked, the unlocked data stays on this device until you press <b>Lock / forget this device</b>.</p>
+    <p class="pwnote">The data is encrypted; the password unlocks it in this browser only. Unticked, it stays unlocked while this tab is open (refresh included) and asks again once the tab is closed. Ticked, the unlocked data stays on this device until you press <b>Lock / forget this device</b>.</p>
   </form>
 </div>
 
@@ -288,6 +288,7 @@ h1 .tip,h2 .tip{vertical-align:4px}
     <div class="gsearch"><input id="gq" type="search" autocomplete="off" spellcheck="false" placeholder="Search states, regions, payers, providers, networks, EIN, NPI…" aria-label="Search"><div id="gres" class="dd sres" role="listbox"></div></div>
     <button class="btn" id="fopen" aria-controls="filters">Filters</button>
     <div class="stamp" id="stamp"></div>
+    <button class="btn sm" id="resetBtn" type="button" data-hint="resetall">Reset</button>
     <button class="btn sm" id="lockBtn" type="button" title="Clear the unlocked data from this device and return to the password screen">Lock / forget this device</button>
   </div>
   <div class="ctl" id="ctl"></div>
@@ -646,6 +647,7 @@ const TIPS = {
   h_psmed: '<b>State median</b> — the middle All Payers figure across every facility in the state at this level: the market benchmark.<br><span style="color:var(--muted)">Click to sort.</span>',
   cmpgroups: '<b>Group by</b> — compare groups of states instead of single states. <b>Political leaning</b>: Red / Blue / Purple by the 2024 presidential margin (Purple = within 5 points). <b>Medicaid expansion</b>: states that have / have not adopted it (KFF). <b>Census region</b>: Northeast, Midwest, South, West. Each group pools every facility figure in its states.',
   h_ggap: '<b>Gap</b> — the highest group\u2019s figure minus the lowest group\u2019s, for this level of care; the small text names the highest group.' + '<br><span style="color:var(--muted)">Click to sort.</span>',
+  resetall: '<b>Reset</b> — puts everything back to the defaults on every tab: scope (All US), political leaning, payers and every other filter, the level of care, statistic and map coloring, and each page’s own settings (Compare picks, Screener fields, table sorts and searches). You stay on the page you are viewing.',
   // filter panel
   rules: '<b>Rate rules</b> — Cap ({CAP} by default) drops rows above it before any averaging: those are usually case or episode rates, not per-diems. Floor drops very low rows on Detox / Res. SUD / Res. MH / High Psych (the workbook applies it in the newer-pull states). Method: one contract counted once (default) or the workbook\'s every-payer-name rule.',
   excl: '<b>Exclusions</b> — payers left out entirely. HealthPartners in MN is excluded by default, as in the workbook.',
@@ -767,11 +769,33 @@ function parseEnc(u8) {
   return { head: u8.slice(0, 36), iter: new DataView(u8.buffer, u8.byteOffset + 4, 4).getUint32(0), salt: u8.slice(8, 24),
            iv: u8.slice(24, 36), ct: u8.slice(36), id: hex(u8.slice(8, 36)) };
 }
+/* Tab session: after an unlock, the derived AES key (never the password, never the data) is kept in this tab's
+   sessionStorage, so a refresh stays unlocked. The browser deletes it when the tab closes; Lock deletes it too. */
+const SS_KEY = "rate-explorer-session";
+let SESSION_RAW = null;
+const b64 = (u8) => btoa(String.fromCharCode(...u8)), unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function decryptWithKey(E, key) {
+  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: E.iv, additionalData: E.head }, key, E.ct));
+}
 async function decryptEnc(E, pw) {
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw.normalize("NFC")), "PBKDF2", false, ["deriveKey"]);
   const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: E.salt, iterations: E.iter }, base,
-    { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: E.iv, additionalData: E.head }, key, E.ct));
+    { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
+  const bytes = await decryptWithKey(E, key);
+  SESSION_RAW = new Uint8Array(await crypto.subtle.exportKey("raw", key));
+  return bytes;
+}
+function sessionSave(E) {
+  try { if (SESSION_RAW) sessionStorage.setItem(SS_KEY, JSON.stringify({ id: E.id, k: b64(SESSION_RAW) })); } catch (e) { /* storage off: ask on refresh */ }
+  SESSION_RAW = null;
+}
+async function sessionOpen(E) {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SS_KEY) || "null");
+    if (!s || s.id !== E.id) { sessionStorage.removeItem(SS_KEY); return null; }
+    const key = await crypto.subtle.importKey("raw", unb64(s.k), { name: "AES-GCM" }, false, ["decrypt"]);
+    return await decryptWithKey(E, key);
+  } catch (e) { try { sessionStorage.removeItem(SS_KEY); } catch (x) { /* */ } return null; }
 }
 function askPassword(E, note) {
   const form = $("#unlock"), pw = $("#pw"), err = $("#pwerr"), btn = $("#unlockBtn");
@@ -806,6 +830,10 @@ async function loadData() {
   } else {
     if (rec) await memClear();                      // the published file changed: unlock the new one
     if (!E) throw encErr;
+    const fromTab = await sessionOpen(E);
+    if (fromTab) {
+      bytes = fromTab; source = "tab session";
+    } else {
     const tw = performance.now();
     const got = await askPassword(E, rec ? "The data was updated. Enter the password to open the new version." : "");
     waited = performance.now() - tw;
@@ -814,6 +842,8 @@ async function loadData() {
       try { await memPut("data", { version: VERSION, id: E.id, bytes, saved: Date.now() }); REMEMBERED = true; }
       catch (e) { toast("This browser would not keep the data; you will be asked for the password next time."); }
     } else await memClear();
+    sessionSave(E);
+    }
   }
   $("#lmsg").textContent = "Opening…";
   const data = JSON.parse(await gunzipBytes(bytes));
@@ -822,6 +852,7 @@ async function loadData() {
   return data;
 }
 async function lockDevice() {
+  try { sessionStorage.removeItem(SS_KEY); } catch (e) { /* */ }
   await memClear();
   try { const ks = await caches.keys(); await Promise.all(ks.filter((k) => k.startsWith("rate-explorer-data")).map((k) => caches.delete(k))); } catch (e) { /* no Cache API */ }
   location.reload();
@@ -1400,7 +1431,18 @@ function syncFilterCounts() {
   const n = activeFilters().length;
   $("#fopen").textContent = n ? `Filters (${n})` : "Filters";
 }
-function resetAll() { F = Engine.defaults(D); syncFilters(); onFilters(); }
+/* Reset everything: filters and scope, the top-bar level / statistic / map coloring, and every page's own settings
+   (Compare picks, Screener fields, table sorts and searches, open rows). Stays on the page being viewed. */
+function resetAll() {
+  Object.assign(G, GDEF);
+  F = Engine.defaults(D);
+  UI.tables = {}; UI.expanded.clear();
+  if (typeof drawer === "function") drawer(false);
+  const target = hashFor(ROUTE.view, ROUTE.arg, {});
+  if (location.hash === target) { ROUTE.q = {}; recompute(); syncFilters(); render(); }
+  else location.hash = target;
+  toast("Everything reset to the defaults.", 2500);
+}
 function drawer(open) { $("#filters").classList.toggle("open", open); $("#scrim").classList.toggle("on", open); }
 
 /* ------------------------------------------------------------------ top bar controls ---- */
@@ -2496,6 +2538,7 @@ async function boot() {
   F = Engine.defaults(D);
   $("#stamp").innerHTML = `Data ${esc(D.version)} · built ${esc(D.built)}<br>${nfmt(D.N)} rows · ${D.states.length} states${REMEMBERED ? " · remembered here" : ""}`;
   buildTabs(); buildFilters();
+  $("#resetBtn").onclick = resetAll;
   searchBox($("#gq"), $("#gres"), { closeOnBlur: true });
   $("#fopen").onclick = () => drawer(true);
   $("#scrim").onclick = () => drawer(false);

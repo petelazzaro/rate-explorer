@@ -1,6 +1,6 @@
 // Encrypt the explorer's data file for publishing.
 //
-//   node tools/encrypt_data.mjs [--version v03]
+//   node tools/encrypt_data.mjs [--version v03] [--out path]   (default out: data_<version>.enc here)
 //
 // Reads data_<version>.json.gz (local only, git-ignored) and writes data_<version>.enc, the only data file that is
 // ever published. The password is read from the RATE_EXPLORER_PASSWORD environment variable, or typed at a hidden
@@ -27,7 +27,7 @@ const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const version = arg("--version", "v03");
 const src = path.join(here, `data_${version}.json.gz`);
-const out = path.join(here, `data_${version}.enc`);
+const out = path.resolve(arg("--out", path.join(here, `data_${version}.enc`)));   // --out: e.g. a test copy of the site
 
 function askHidden(question) {
   return new Promise((resolve) => {
