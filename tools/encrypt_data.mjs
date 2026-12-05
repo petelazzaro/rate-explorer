@@ -49,9 +49,14 @@ async function main() {
   if (pw) console.log("Using the password from RATE_EXPLORER_PASSWORD.");
   else {
     if (!process.stdin.isTTY) { console.error("No terminal to type a password in; set RATE_EXPLORER_PASSWORD instead."); process.exit(2); }
-    pw = await askHidden("Password: ");
-    const again = await askHidden("Same password again: ");
-    if (pw !== again) { console.error("The two passwords differ. Nothing written."); process.exit(1); }
+    console.log("Type the password, press Enter, then type it again. Nothing shows while you type. At least 12 characters.");
+    for (let attempt = 1; ; attempt++) {
+      const a = await askHidden("Password: ");
+      if (a.length < 12) console.error(`  That was ${a.length} characters; use at least 12. Try again.`);
+      else if (a !== await askHidden("Same password again: ")) console.error("  The two entries were different. Try again.");
+      else { pw = a; break; }
+      if (attempt === 3) { console.error("Three tries used. Nothing written; run the command again when ready."); process.exit(1); }
+    }
   }
   if (!pw || pw.length < 12) { console.error("Use a password of at least 12 characters. Nothing written."); process.exit(1); }
 
