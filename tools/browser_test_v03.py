@@ -215,6 +215,22 @@ def main():
             pg.locator("#tPays tbody tr").first.click(); pg.wait_for_selector(".chart svg")
             check("payer page opens", "#/payer/" in pg.url, pg.url)
             pg.screenshot(path=os.path.join(out, "11_payer_page.png"), full_page=False)
+            # Regions in the left panel: pick two, scope = their states; pick one again to drop it; then back to All US
+            pg.goto(base + "#/dashboard"); pg.wait_for_timeout(300)
+            pg.click('button[data-reg="Northeast"]'); pg.click('button[data-reg="West"]'); pg.wait_for_timeout(300)
+            rg = pg.evaluate("""() => ({ label: scopeLabel(), n: F.st ? F.st.size : 0, want: ["Northeast", "West"].reduce((a, r) => a + L.regions[r].filter((c) => D.stIdx.has(c)).length, 0),
+                pressed: [...document.querySelectorAll('button[data-reg][aria-pressed="true"]')].map((b) => b.dataset.reg), hash: location.hash })""")
+            rep["regions_two"] = rg
+            check("regions: two picked = their states", rg["n"] == rg["want"] and rg["label"] == "Northeast + West" and rg["pressed"] == ["Northeast", "West"], str(rg))
+            pg.reload(); pg.wait_for_timeout(800)
+            check("regions: survive a refresh (URL)", pg.evaluate("scopeLabel()") == "Northeast + West", pg.evaluate("scopeLabel()"))
+            pg.click('button[data-reg="Northeast"]'); pg.wait_for_timeout(200)
+            check("regions: picking one again drops it", pg.evaluate("scopeLabel()") == "West", pg.evaluate("scopeLabel()"))
+            pg.click('button[data-reg="West"]'); pg.wait_for_timeout(200)
+            check("regions: none picked = All US", pg.evaluate("F.st === null && scopeLabel() === 'All US'"))
+            pg.evaluate("""() => { const d = document.querySelector('details[data-sec="mo"]'); d.open = true; d.scrollIntoView(); }""")
+            pg.hover('details[data-sec="mo"] [data-tip="fmonth"]'); pg.wait_for_timeout(250)
+            check("network month has a ? tip", "MRF file" in pg.inner_text("#tipbox"), pg.inner_text("#tipbox")[:80])
             pg.goto(base + "#/provider"); pg.wait_for_selector("#tProvs tbody tr")
             t3 = pg.evaluate("""() => { const r = scopeFacs(G.lv).sort((a, b) => b.v - a.v)[0]; const pv = new Map();
                 r.parts.forEach((f) => f.pay.forEach((c, u) => pv.set(u, (pv.get(u) || []).concat(c.v))));

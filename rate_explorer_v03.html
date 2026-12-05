@@ -617,6 +617,8 @@ const TIPS = {
   payers_idx: '<b>Payers</b> — every payer with rates at the chosen level in scope. Each payer\u2019s statistics are taken across its facility figures (its own rate at each facility), pooled over the states in scope. Contracts filed under several names count once.',
   payerpage: '<b>Payer page</b> — this payer\u2019s rates in scope: how they compare with the All Payers figure state by state, its median by state and level, and the networks its rates come from.',
   h_top3: '<b>Top 3 payers</b> — the three payers (contracts counted once) with the highest rate at this facility for the chosen level, highest first. Each payer\u2019s rate is the average of its rate rows here.<br><span style="color:var(--muted)">Click to sort (by name).</span>',
+  fregions: '<b>Regions</b> — the four Census regions (Northeast, Midwest, South, West). Pick one or more and the scope becomes all of their states; pick a picked region again to drop it. A * means only some of that region\u2019s states are in the scope. Hover a region for its states.',
+  fmonth: '<b>Network month</b> — the year and month of the payer’s MRF file each rate came from (the file’s NetworkYearMonth). Most rows are from 2026-08 (the first 28 states) and 2026-11 (the newer pull); a few states have rates from other months. Untick a month to leave its rate rows out everywhere, e.g. to keep only one file vintage.',
   provs_idx: '<b>Providers</b> — every facility listing with a figure at the chosen level in scope, its All Payers figure, how many payers stand behind it, and where it sits among the facilities in its state.',
   provpage: '<b>Provider page</b> — the same organisation in every state where it appears (listings joined by a shared EIN or the same name): its min / median / max payer rates by state and level of care, each listing against its state\u2019s spread, and the payer rows behind every figure.',
   search: '<b>Search</b> — find a state, Census region or division, payer, network, provider, EIN or NPI. Pick a result to open it; a region or network sets the scope or filter and opens the dashboard.',
@@ -1047,6 +1049,7 @@ function scopeLabelBase() {
   if (!s.length) return "No states";
   for (const r of L.regionOrder) if (sameSet(s, L.regions[r])) return r;
   for (const d of L.divisionOrder) if (sameSet(s, L.divisions[d])) return d;
+  const pr = pickedRegions(); if (pr && pr.length > 1) return pr.join(" + ");
   if (s.length <= 3) return s.map((c) => L.stName[c] || c).join(", ");
   return `${s.length} states`;
 }
@@ -1056,6 +1059,14 @@ function scopeKind() {
   if (L.regionOrder.some((r) => sameSet(s, L.regions[r]))) return "region";
   if (L.divisionOrder.some((d) => sameSet(s, L.divisions[d]))) return "division";
   return s.length === 1 ? "state" : "states";
+}
+/* the regions whose states make up the scope exactly (null if the scope is not a union of whole regions) */
+function pickedRegions() {
+  if (!F.st || !F.st.size) return null;
+  const mem = (r) => L.regions[r].filter((c) => D.stIdx.has(c));
+  const picked = L.regionOrder.filter((r) => mem(r).every((c) => F.st.has(c)));
+  const n = picked.reduce((a, r) => a + mem(r).length, 0);
+  return picked.length && n === F.st.size ? picked : null;
 }
 function setScope(list) { F.st = list ? new Set(list) : null; syncFilters(); onFilters(); }
 /* pooled over the scope at a level: {P, v, n, stateVals} */
@@ -1350,8 +1361,8 @@ function listSection(k, title, items, opts = {}) {
     ${opts.search ? `<input class="fsearch" data-fs="${k}" placeholder="Find ${esc(title.toLowerCase())}…" aria-label="Find ${esc(title)}">` : ""}
     <div class="flinks"><a data-all="${k}">All</a><a data-none="${k}">None</a></div><div class="flist">${body}</div></div></details>`;
 }
-function chipSection(k, title, items, open) {
-  return `<details class="fsec" data-sec="${k}"${open ? " open" : ""}><summary>${esc(title)}<span class="cnt"></span></summary><div class="fbody"><div class="chips">
+function chipSection(k, title, items, open, tip) {
+  return `<details class="fsec" data-sec="${k}"${open ? " open" : ""}><summary>${esc(title)}${tip ? tipBtn(tip) : ""}<span class="cnt"></span></summary><div class="fbody"><div class="chips">
     ${items.map((it) => `<button class="chip" data-ck="${k}" data-v="${esc(it.v)}" title="${esc(it.title || it.label)}">${esc(it.label)}</button>`).join("")}</div></div></details>`;
 }
 function buildFilters() {
@@ -1364,13 +1375,16 @@ function buildFilters() {
   $("#filters").innerHTML = `
   <div class="fhead"><h2>Filters</h2><button class="btn sm" id="freset">Reset all</button><button class="btn sm gold" id="fclose">Done</button></div>
   <div class="hint" style="margin-bottom:6px">Scope, level, statistic and payer set are in the top bar. Everything here applies to every page.</div>
+  <details class="fsec" data-sec="reg" open><summary>Regions${tipBtn("fregions")}<span class="cnt"></span></summary><div class="fbody"><div class="chips">
+    ${L.regionOrder.map((r) => `<button class="chip" data-reg="${esc(r)}" title="${esc(L.regions[r].map((c) => L.stName[c] || c).join(", "))}">${esc(r)}</button>`).join("")}</div>
+    <div class="hint">Pick one or more; the scope becomes those regions’ states. None picked = All US.</div></div></details>
   ${listSection("st", "States (scope)", D.states.map((s) => ({ v: s.c, label: s.name, sub: s.c })), { search: true })}
   ${chipSection("ln", "Political leaning (2024)", ["Red", "Blue", "Purple"].map((x) => ({ v: x, label: x, title: x === "Red" ? "R +5 or more" : x === "Blue" ? "D +5 or more" : "Margin under 5 points" })), true)}
   ${listSection("p", "Payers", payers, { search: true, groups: true, open: true })}
   ${chipSection("c", "Levels of care (grids)", allValues("c").map((c) => ({ v: c, label: L.short[c], title: L.long[c] })), false)}
   ${listSection("net", "Networks", nets, { search: true })}
   ${chipSection("neg", "Negotiation type", D.dict.neg.map((n) => ({ v: n, label: n })), false)}
-  ${chipSection("mo", "Network month", L.months.map((m) => ({ v: m, label: m.slice(0, 4) + "-" + m.slice(4) })), false)}
+  ${chipSection("mo", "Network month", L.months.map((m) => ({ v: m, label: m.slice(0, 4) + "-" + m.slice(4) })), false, "fmonth")}
   <details class="fsec" open><summary>Rate rules${tipBtn("rules")}</summary><div class="fbody">
     <div class="frow"><span>Cap</span><input type="range" id="capR" min="500" max="5000" step="50" aria-label="Rate cap"><input type="number" id="capN" min="100" step="50" aria-label="Rate cap dollars"></div>
     <div class="hint">Rows above the cap ($/day) are dropped before averaging (case / episode rates).</div>
@@ -1412,6 +1426,14 @@ function buildFilters() {
   host.addEventListener("click", (e) => {
     const t = e.target;
     if (t.dataset.ck) { setVals(t.dataset.ck, [t.dataset.v], !has(t.dataset.ck, t.dataset.v)); syncFilters(); onFilters(); }
+    else if (t.dataset.reg) {
+      const mem = L.regions[t.dataset.reg].filter((c) => D.stIdx.has(c));
+      const cur = F.st ? new Set(F.st) : new Set();
+      const full = F.st && mem.every((c) => cur.has(c));
+      mem.forEach((c) => (full ? cur.delete(c) : cur.add(c)));
+      const all = allValues("st");
+      setScope(!cur.size || all.every((c) => cur.has(c)) ? null : [...cur]);
+    }
     else if (t.dataset.all) { F[t.dataset.all] = null; syncFilters(); onFilters(); }
     else if (t.dataset.none) { F[t.dataset.none] = new Set(); syncFilters(); onFilters(); }
     else if (t.id === "freset") resetAll();
@@ -1429,6 +1451,13 @@ function syncFilters() {
     g.checked = n === boxes.length; g.indeterminate = n > 0 && n < boxes.length;
   });
   $$("button[data-ck]", host).forEach((b) => b.setAttribute("aria-pressed", has(b.dataset.ck, b.dataset.v) ? "true" : "false"));
+  $$("button[data-reg]", host).forEach((b) => {
+    const mem = L.regions[b.dataset.reg].filter((c) => D.stIdx.has(c)), n = F.st ? mem.filter((c) => F.st.has(c)).length : 0;
+    b.setAttribute("aria-pressed", n && n === mem.length ? "true" : "false");
+    b.textContent = b.dataset.reg + (n && n < mem.length ? "*" : "");
+  });
+  const regCnt = $('details[data-sec="reg"] .cnt', host);
+  if (regCnt) { const k = pickedRegions(); regCnt.textContent = k ? `${k.length} of ${L.regionOrder.length}` : ""; }
   $$("input[data-x]", host).forEach((x) => (x.checked = !!F.x[x.dataset.x]));
   $("#capR").value = Math.min(5000, F.cap); $("#capN").value = F.cap;
   $("#flM").value = F.fl; $("#flV").value = F.fv; $("#flV").disabled = F.fl === "o";
