@@ -303,6 +303,7 @@ h1 .tip,h2 .tip{vertical-align:4px}
     <button class="btn" id="fopen" aria-controls="filters">Filters</button>
     <div class="stamp" id="stamp"></div>
     <button class="btn sm" id="resetBtn" type="button" data-hint="resetall">Reset</button>
+    <button class="btn sm" id="exportBtn" type="button" data-hint="exportall">Export all</button>
     <button class="btn sm" id="lockBtn" type="button" title="Clear the unlocked data from this device and return to the password screen">Lock / forget this device</button>
   </div>
   <div class="fold"><button id="foldBtn" type="button" aria-controls="ctl filters" aria-expanded="true"><span class="pm" aria-hidden="true">−</span><span class="ft">Hide controls</span><span class="sum" id="foldSum"></span></button></div>
@@ -622,6 +623,7 @@ const TIPS = {
   h_top3: '<b>Top 3 payers</b> — the three payers (contracts counted once) with the highest rate at this facility for the chosen level, highest first. Each payer\u2019s rate is the average of its rate rows here.<br><span style="color:var(--muted)">Click to sort (by name).</span>',
   fregions: '<b>Regions</b> — the four Census regions (Northeast, Midwest, South, West). Pick one or more and the scope becomes all of their states; pick a picked region again to drop it. A * means only some of that region\u2019s states are in the scope. Hover a region for its states.',
   fmonth: '<b>Network month</b> — the year and month of the payer’s MRF file each rate came from (the file’s NetworkYearMonth). Most rows are from 2026-08 (the first 28 states) and 2026-11 (the newer pull); a few states have rates from other months. Untick a month to leave its rate rows out everywhere, e.g. to keep only one file vintage.',
+  exportall: '<b>Export all</b> \u2014 downloads one CSV for Excel: a row for every provider listing \u00d7 payer \u00d7 level of care in the current scope, with the payer\u2019s rate (the average of its rate rows there, the same figures every table here uses), plus state, region, political leaning, Medicaid expansion, provider organization, payer group, negotiation type, networks, months, the provider\u2019s All Payers figure and the state median. It follows the current filters and rate rules; press Reset first for everything. The file is not encrypted.',
   provs_idx: '<b>Providers</b> — every facility listing with a figure at the chosen level in scope, its All Payers figure, how many payers stand behind it, and where it sits among the facilities in its state.',
   provpage: '<b>Provider page</b> — the same organisation in every state where it appears (listings joined by a shared EIN or the same name): its min / median / max payer rates by state and level of care, each listing against its state\u2019s spread, and the payer rows behind every figure.',
   search: '<b>Search</b> — find a state, Census region or division, payer, network, provider, EIN or NPI. Pick a result to open it; a region or network sets the scope or filter and opens the dashboard.',
@@ -1487,6 +1489,63 @@ function resetAll() {
   if (location.hash === target) { ROUTE.q = {}; recompute(); syncFilters(); render(); }
   else location.hash = target;
   toast("Everything reset to the defaults.", 2500);
+}
+/* Export all: one row per provider listing x payer (contract) x level of care in scope, with the payer's figure */
+function exportRows() {
+  const test = Engine.makeFilter(D, F), inScope = new Set(scopeIdx());
+  const facRows = new Map();      // fi -> used rate rows, by code
+  const out = [];
+  R.fac.forEach((f) => {
+    if (!inScope.has(f.st)) return;
+    const st = D.states[f.st].c, c = L.code[f.code], fa = L.facts[st] || {}, S = R.state.get(f.st * D.nC + f.code);
+    let used = facRows.get(f.fac);
+    if (!used) { used = D.facRows[f.fac].filter((i) => !test(i)); facRows.set(f.fac, used); }
+    const mine = used.filter((i) => D.T.code[i] === f.code);
+    const org = L.org.get(L.orgOf[f.fac]) || [f.fac];
+    f.pay.forEach((cv, u) => {
+      const pr = mine.filter((i) => cv.members.includes(D.T.payer[i]));
+      const uniq = (fn) => [...new Set(pr.map(fn))].sort().join("; ");
+      out.push({
+        st, stName: L.stName[st], region: fa.region || "", division: fa.division || "", lean: fa.leaning || "", mcd: fa.medicaid || "",
+        prov: D.fac.name[f.fac], org: baseName(D.fac.name[org[0]]), orgN: org.length, raw: D.fac.raw[f.fac],
+        ein: einList(f.fac).join("; "), npi: npiList(f.fac).join("; "),
+        payer: unit(u).short, members: cv.members.map((x) => D.dict.payer[x]).join(" + "), pgroup: unit(u).group || "",
+        lvl: L.short[c], code: c, lvlOrder: f.code, rate: cv.v, rows: cv.rows,
+        neg: uniq((i) => D.dict.neg[D.T.neg[i]]), nets: uniq((i) => D.dict.net[D.T.net[i]]), mos: uniq((i) => D.dict.month[D.T.month[i]]),
+        all: f.v, smed: S ? S.med : null, nfac: S ? S.n : null,
+      });
+    });
+  });
+  out.sort((a, b) => a.st.localeCompare(b.st) || a.prov.localeCompare(b.prov) || a.lvlOrder - b.lvlOrder || a.payer.localeCompare(b.payer));
+  return out;
+}
+function exportAll() {
+  const rows = exportRows();
+  if (!rows.length) { toast("Nothing to export under the current filters.", 3000); return; }
+  const cols = [
+    ["State", (r) => r.st], ["State name", (r) => r.stName], ["Region", (r) => r.region], ["Division", (r) => r.division],
+    ["Political leaning", (r) => r.lean], ["Medicaid expansion", (r) => r.mcd],
+    ["Provider", (r) => r.prov], ["Provider organization", (r) => r.org], ["Listings in organization", (r) => r.orgN],
+    ["Listing name as posted", (r) => r.raw], ["EIN", (r) => r.ein], ["NPI", (r) => r.npi],
+    ["Payer", (r) => r.payer], ["Payer names included", (r) => r.members], ["Payer group", (r) => r.pgroup],
+    ["Level of care", (r) => r.lvl], ["Level code", (r) => r.code],
+    ["Rate ($)", (r) => money2(r.rate)], ["Rate rows averaged", (r) => r.rows],
+    ["Negotiation type", (r) => r.neg], ["Networks", (r) => r.nets], ["Network months", (r) => r.mos],
+    ["Provider All Payers ($)", (r) => money2(r.all)], ["State median ($)", (r) => money2(r.smed)],
+    ["Rate minus state median ($)", (r) => (r.smed == null ? "" : money2(r.rate - r.smed))], ["State facilities (n)", (r) => r.nfac ?? ""],
+  ];
+  const q = (v) => { const t = String(v ?? ""); return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  // Excel reads a leading "=" "+" "-" "@" as a formula: neutralise text cells that start with one
+  const safe = (v) => (typeof v === "string" && /^[=+\-@]/.test(v) && !/^-?\d/.test(v) ? "'" + v : v);
+  const csv = [cols.map(([h]) => q(h)).join(","), ...rows.map((r) => cols.map(([, f]) => q(safe(f(r)))).join(","))].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + csv + "\r\n"], { type: "text/csv;charset=utf-8" }));
+  const tag = scopeLabel().replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "scope";
+  a.download = `rate_explorer_all_${tag}_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  const n = activeFilters().length;
+  toast(`Exported ${nfmt(rows.length)} rows (${esc(scopeLabel())}${n ? `, ${n} filter${n === 1 ? "" : "s"} on` : ""}).`, 3500);
+  return rows.length;
 }
 function drawer(open) { $("#filters").classList.toggle("open", open); $("#scrim").classList.toggle("on", open); }
 /* +/- fold: hides the top-bar controls, and on wide screens the left filter panel; remembered on this device
@@ -2665,6 +2724,7 @@ async function boot() {
   $("#stamp").innerHTML = `Data ${esc(D.version)} · built ${esc(D.built)}<br>${nfmt(D.N)} rows · ${D.states.length} states${REMEMBERED ? " · remembered here" : ""}`;
   buildTabs(); buildFilters(); initFold(); initChartTips();
   $("#resetBtn").onclick = resetAll;
+  $("#exportBtn").onclick = exportAll;
   searchBox($("#gq"), $("#gres"), { closeOnBlur: true });
   $("#fopen").onclick = () => drawer(true);
   $("#scrim").onclick = () => drawer(false);

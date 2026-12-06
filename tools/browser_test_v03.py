@@ -235,6 +235,19 @@ def main():
             pg.evaluate("""() => { const d = document.querySelector('details[data-sec="mo"]'); d.open = true; d.scrollIntoView(); }""")
             pg.hover('details[data-sec="mo"] [data-tip="fmonth"]'); pg.wait_for_timeout(250)
             check("network month has a ? tip", "MRF file" in pg.inner_text("#tipbox"), pg.inner_text("#tipbox")[:80])
+            # Export all: one row per listing x payer x level; ties out to the engine
+            pg.goto(base + "#/dashboard"); pg.wait_for_timeout(300)
+            with pg.expect_download() as dla: pg.click("#exportBtn")
+            ex_path = os.path.join(out, "export_all.csv"); dla.value.save_as(ex_path)
+            import csv as _csv, statistics as _st
+            ex = list(_csv.DictReader(open(ex_path, encoding="utf-8-sig")))
+            want = pg.evaluate("() => { let n = 0; const m = {}; R.fac.forEach((f) => { n += f.pay.size; }); R.state.forEach((S) => { m[D.states[S.st].c + '|' + L.code[S.code]] = S.med; }); return { n, m }; }")
+            figs = {}
+            for r in ex: figs.setdefault((r["State"], r["Level code"]), {})[r["Listing name as posted"] + "|" + r["Provider"]] = float(r["Provider All Payers ($)"])
+            badm = [k for k, v in figs.items() if abs(_st.median(v.values()) - want["m"][k[0] + "|" + k[1]]) > 0.01]
+            rep["export_all"] = {"rows": len(ex), "engine_payer_figures": want["n"], "cells": len(figs), "median_mismatches": len(badm)}
+            check("export all: one row per payer figure", len(ex) == want["n"], str(rep["export_all"]))
+            check("export all: state medians tie out", not badm and len(figs) == len(want["m"]), str(badm[:3]))
             pg.goto(base + "#/provider"); pg.wait_for_selector("#tProvs tbody tr")
             t3 = pg.evaluate("""() => { const r = scopeFacs(G.lv).sort((a, b) => b.v - a.v)[0]; const pv = new Map();
                 r.parts.forEach((f) => f.pay.forEach((c, u) => pv.set(u, (pv.get(u) || []).concat(c.v))));
