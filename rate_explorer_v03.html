@@ -243,6 +243,8 @@ table.dt{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px;f
 .chart .box{fill:rgba(140,123,245,.16);stroke:var(--violet);stroke-width:1.2}
 .chart .med{stroke:var(--gold);stroke-width:3}
 .chart .wh{stroke:#8a93a8;stroke-width:1.2;stroke-dasharray:3 3}
+.chart .hit{fill:transparent;cursor:default}.chart .hit:hover{fill:rgba(255,255,255,.035)}
+.chart text.rng{font-size:11px;fill:var(--faint)}
 .chart .bar{fill:var(--teal)}.chart .bar.thin{fill-opacity:.4}.chart a:hover .bar{fill:var(--gold)}
 .chart .row:hover text{fill:var(--gold)}
 
@@ -276,8 +278,9 @@ table.dt{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px;f
 .tip{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:transparent;color:var(--muted);font:700 11px/1 "DM Sans",system-ui,sans-serif;cursor:help;padding:0;margin-left:7px;vertical-align:middle;flex:0 0 auto;letter-spacing:0;text-transform:none}
 .tip:hover,.tip:focus-visible,.tip.on{color:var(--gold);border-color:var(--gold)}
 h1 .tip,h2 .tip{vertical-align:4px}
-#tipbox{position:fixed;z-index:120;display:none;width:max-content;max-width:min(340px,calc(100vw - 24px));background:#101c35;border:1px solid rgba(224,195,90,.45);color:var(--ink);font-size:12.5px;line-height:1.5;padding:10px 12px;border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,.5);pointer-events:none;font-family:"DM Sans",system-ui,sans-serif;font-weight:400;text-transform:none;letter-spacing:0;white-space:normal;text-align:left}
-#tipbox b{color:var(--gold);font-weight:700}
+#tipbox,#charttip{position:fixed;z-index:120;display:none;width:max-content;max-width:min(340px,calc(100vw - 24px));background:#101c35;border:1px solid rgba(224,195,90,.45);color:var(--ink);font-size:12.5px;line-height:1.5;padding:10px 12px;border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,.5);pointer-events:none;font-family:"DM Sans",system-ui,sans-serif;font-weight:400;text-transform:none;letter-spacing:0;white-space:normal;text-align:left}
+#tipbox b,#charttip b{color:var(--gold);font-weight:700}
+#charttip .tl{display:grid;grid-template-columns:auto auto;gap:0 12px}#charttip .tl span:nth-child(even){text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}#charttip .tl span:nth-child(odd){color:var(--muted)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -590,7 +593,7 @@ const TIPS = {
   grid: '<b>Grid</b> — the chosen statistic for every state × level of care. Colors compare within a column (teal = lowest, gold = highest). Blank = that code was not pulled for the state; faded = thin panel (n &lt; {THS}).',
   rank: '<b>Rankings</b> — states in scope by the chosen statistic at the chosen level, highest first. Labels show the figure and n; faded bars are thin panels (n &lt; {THS}).',
   bench: '<b>Benchmarks</b> — statistics across the state\'s facility All Payers figures, per level of care. Top payer = highest median among payers with n ≥ {THP}. Highest-rate provider = highest All Payers figure.',
-  dist: '<b>Distribution</b> — each dot is one facility\'s All Payers figure. The box spans the 25th–75th percentile, the gold line is the median, the dashed line runs min to max. Hover a dot for the provider.',
+  dist: '<b>Distribution</b> — each dot is one facility\'s All Payers figure. The box spans the 25th–75th percentile, the gold line is the median, the dashed line runs min to max; the small "mid" figures at the right are the 25th–75th range. Hover (or tap) a dot for that facility\'s rate, or anywhere else on a row for its min, 25th, median, 75th and max.',
   paymx: '<b>Payer × level of care</b> — for each payer, the median of its figures across the state\'s facilities, with n facilities. Faded = fewer than {THP} facilities. The pinned All Payers row is the state benchmark.',
   provs: '<b>Providers</b> — one row per facility listing: its All Payers figure per level, n = payers behind it. Click a row to see each payer figure and the rate rows (network, month, type) behind it, including rows the filters dropped and why.',
   dumb: '<b>Payer vs All Payers</b> — gold = this payer\'s median across its facilities in the state; teal = the state\'s All Payers median. The right column is the gap.',
@@ -1936,6 +1939,43 @@ function barChart(rows, opts) {      // rows: [{label, v, n, thin, href, sub}]
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.aria)}">${g}</svg>`;
 }
+/* chart readouts: any element with data-tt (escaped HTML) shows it in a floating box on hover or tap */
+function statTT(head, S, unit) {
+  const r = [["Max", S.max], ["75th", S.p75], ["Median", S.med], ["25th", S.p25], ["Min", S.min]];
+  return `<b>${esc(head)}</b><div class="tl">${r.map(([k, v]) => `<span>${k}</span><span>${money(v)}</span>`).join("")}<span>n</span><span>${nfmt(S.n)} ${unit}</span></div>`;
+}
+function initChartTips() {
+  const box = document.createElement("div"); box.id = "charttip"; box.setAttribute("role", "tooltip"); document.body.appendChild(box);
+  let cur = null;
+  const place = (e) => {
+    const w = box.offsetWidth, h = box.offsetHeight;
+    let x = e.clientX + 14, y = e.clientY + 16;
+    if (x + w > innerWidth - 8) x = Math.max(8, e.clientX - w - 14);
+    if (y + h > innerHeight - 8) y = Math.max(8, e.clientY - h - 12);
+    box.style.left = x + "px"; box.style.top = y + "px";
+  };
+  const at = (e) => (e.target && e.target.closest ? e.target.closest(".chart [data-tt]") : null);
+  const show = (el, e) => { if (el !== cur) { box.innerHTML = el.dataset.tt; cur = el; } box.style.display = "block"; place(e); };
+  const hide = () => { box.style.display = "none"; cur = null; };
+  let touched = 0;     // a tap: phones fire mouse events afterwards; let the tap's readout stand
+  document.addEventListener("touchstart", () => { touched = Date.now(); }, { passive: true, capture: true });
+  const byMouse = () => Date.now() - touched > 800;
+  document.addEventListener("mouseover", (e) => { if (!byMouse()) return; const el = at(e); if (el) show(el, e); else if (cur) hide(); });
+  document.addEventListener("mousemove", (e) => { if (cur && byMouse()) place(e); }, { passive: true });
+  // a tap or click: the nearest dot within 16px wins (dots are tiny on a phone), else whatever is under the finger
+  const near = (e) => {
+    const svg = e.target && e.target.closest ? e.target.closest(".chart svg") : null; if (!svg) return null;
+    let best = null, bd = 16;
+    svg.querySelectorAll("circle[data-tt]").forEach((c) => {
+      const b = c.getBoundingClientRect(), d = Math.hypot(b.left + b.width / 2 - e.clientX, b.top + b.height / 2 - e.clientY);
+      if (d < bd) { bd = d; best = c; }
+    });
+    return best;
+  };
+  document.addEventListener("click", (e) => { const el = near(e) || at(e); if (el) show(el, e); else if (cur) hide(); }, true);
+  window.addEventListener("scroll", () => { if (cur) hide(); }, { passive: true });
+  window.addEventListener("hashchange", hide);
+}
 function distSvg(st, codes) {
   const rows = codes.map((c) => ({ c, S: stateStat(st, c) })).filter((r) => r.S && r.S.n >= F.minn);
   if (!rows.length) return `<p class="muted small">No facility figures under the current filters.</p>`;
@@ -1949,14 +1989,18 @@ function distSvg(st, codes) {
   rows.forEach((r, k) => {
     const y = top + k * rowH + rowH / 2, S = r.S, thin = thinS(S.n);
     g += `<g${thin ? ' opacity=".5"' : ""}><text class="lab" x="${left - 10}" y="${y + 4}" text-anchor="end">${esc(L.short[r.c])}</text>`;
-    g += `<line class="wh" x1="${x(S.min)}" x2="${x(S.max)}" y1="${y}" y2="${y}"/>`;
-    g += `<rect class="box" x="${x(S.p25)}" y="${y - 11}" width="${Math.max(1.5, x(S.p75) - x(S.p25))}" height="22" rx="3"/>`;
+    const tt = statTT(`${L.short[r.c]} · ${L.stName[st] || st}`, S, "facilities") + `<div style="margin-top:4px;color:var(--faint)">Hover a dot for one facility.</div>`;
+    g += `<rect class="hit" x="${left - 4}" y="${y - rowH / 2}" width="${W - left - right + 8}" height="${rowH}" pointer-events="all" data-tt="${esc(tt)}"/>`;
+    g += `<line class="wh" x1="${x(S.min)}" x2="${x(S.max)}" y1="${y}" y2="${y}" pointer-events="none"/>`;
+    g += `<rect class="box" x="${x(S.p25)}" y="${y - 11}" width="${Math.max(1.5, x(S.p75) - x(S.p25))}" height="22" rx="3" pointer-events="none"/>`;
+    g += `<line class="med" x1="${x(S.med)}" x2="${x(S.med)}" y1="${y - 13}" y2="${y + 13}" pointer-events="none"/>`;
     for (const f of S.facs) {
       const j = (((f.fac * 2654435761) >>> 0) % 1000) / 1000 - 0.5;
-      g += `<circle class="dot" cx="${x(f.v)}" cy="${y + j * 26}" r="3.2"><title>${esc(D.fac.name[f.fac])}: ${money(f.v)} (${f.pay.size} payer${f.pay.size === 1 ? "" : "s"})</title></circle>`;
+      const dt = `<b>${esc(D.fac.name[f.fac])}</b><br>${esc(L.short[r.c])}: <b>${money(f.v)}</b><br>${f.pay.size} payer${f.pay.size === 1 ? "" : "s"} · p${Math.round(pctRank(S.sorted, f.v))} in ${esc(st)}`;
+      g += `<circle class="dot" cx="${x(f.v)}" cy="${y + j * 26}" r="3.6" data-tt="${esc(dt)}"/>`;
     }
-    g += `<line class="med" x1="${x(S.med)}" x2="${x(S.med)}" y1="${y - 13}" y2="${y + 13}"/>`;
-    g += `<text x="${W - right + 10}" y="${y + 4}"><tspan class="lab">${money(S.med)}</tspan> (n=${S.n})${thin ? " thin" : ""}</text></g>`;
+    g += `<text x="${W - right + 10}" y="${y - 1}"><tspan class="lab">${money(S.med)}</tspan> (n=${S.n})${thin ? " thin" : ""}</text>`;
+    g += `<text class="rng" x="${W - right + 10}" y="${y + 13}">mid ${money(S.p25)}–${money(S.p75)}</text></g>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Distribution of facility All Payers figures by level of care">${g}</svg>`;
 }
@@ -2377,8 +2421,11 @@ function provVsState(rows, lv) {
   rs.forEach((r, i) => {
     const y = top + i * rowH + rowH / 2, S = r.S;
     g += `<text class="lab" x="${left - 8}" y="${y + 4}" text-anchor="end">${esc(r.st)} · ${esc(D.fac.name[r.fi].slice(0, 22))}</text>`;
-    if (S) g += `<line class="wh" x1="${x(S.min)}" x2="${x(S.max)}" y1="${y}" y2="${y}"/><rect class="box" x="${x(S.p25)}" y="${y - 9}" width="${Math.max(1.5, x(S.p75) - x(S.p25))}" height="18" rx="3"/><line class="med" x1="${x(S.med)}" x2="${x(S.med)}" y1="${y - 11}" y2="${y + 11}"/>`;
-    g += `<circle cx="${x(r.mine)}" cy="${y}" r="6" fill="var(--gold)" stroke="#0b1430" stroke-width="1.5"><title>${esc(D.fac.name[r.fi])}: ${money(r.mine)}${r.pct != null ? ` · ${Math.round(r.pct)}th percentile in ${r.st}` : ""}</title></circle>`;
+    if (S) {
+      g += `<rect class="hit" x="${left - 4}" y="${y - rowH / 2}" width="${W - left - right + 8}" height="${rowH}" pointer-events="all" data-tt="${esc(statTT(`${lvLabel(lv)} · ${L.stName[r.st] || r.st} (all facilities)`, S, "facilities"))}"/>`;
+      g += `<line class="wh" x1="${x(S.min)}" x2="${x(S.max)}" y1="${y}" y2="${y}" pointer-events="none"/><rect class="box" x="${x(S.p25)}" y="${y - 9}" width="${Math.max(1.5, x(S.p75) - x(S.p25))}" height="18" rx="3" pointer-events="none"/><line class="med" x1="${x(S.med)}" x2="${x(S.med)}" y1="${y - 11}" y2="${y + 11}" pointer-events="none"/>`;
+    }
+    g += `<circle cx="${x(r.mine)}" cy="${y}" r="6" fill="var(--gold)" stroke="#0b1430" stroke-width="1.5" data-tt="${esc(`<b>${esc(D.fac.name[r.fi])}</b><br>${esc(lvLabel(lv))}: <b>${money(r.mine)}</b>${r.pct != null ? `<br>p${Math.round(r.pct)} in ${esc(r.st)} (state median ${money(S.med)})` : ""}`)}"/>`;
     g += `<text x="${W - right + 8}" y="${y + 4}"><tspan class="lab">${money(r.mine)}</tspan>${r.pct != null ? ` · p${Math.round(r.pct)}` : ""}</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Listing figures against their state distributions">${g}</svg>`;
@@ -2616,7 +2663,7 @@ async function boot() {
   DEF = Engine.defaults(D);
   F = Engine.defaults(D);
   $("#stamp").innerHTML = `Data ${esc(D.version)} · built ${esc(D.built)}<br>${nfmt(D.N)} rows · ${D.states.length} states${REMEMBERED ? " · remembered here" : ""}`;
-  buildTabs(); buildFilters(); initFold();
+  buildTabs(); buildFilters(); initFold(); initChartTips();
   $("#resetBtn").onclick = resetAll;
   searchBox($("#gq"), $("#gres"), { closeOnBlur: true });
   $("#fopen").onclick = () => drawer(true);
